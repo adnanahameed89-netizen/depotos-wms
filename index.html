@@ -29424,6 +29424,65 @@ async function inboundPng134(snapshot, m, dark = false) {
   link.click();
   setTimeout(() => URL.revokeObjectURL(url), 30000);
 }
+// V165: white inbound comparison and audited distribution revisions.
+function stockingChange165(current, previous) {
+  if (previous === 0) return current === 0 ? {text:'0.0% · no change',color:'#64748b'} : {text:'N/A · prior month zero',color:'#64748b'};
+  const pct=(current-previous)/previous*100;
+  return {text:(pct>0?'+':'')+pct.toFixed(1)+'% '+(pct>0?'higher':pct<0?'lower':'· no change'),color:pct>0?'#15803d':pct<0?'#c24135':'#64748b'};
+}
+function StockingComparison165({token,wh}) {
+ const h=React.createElement, [busy,B]=useState(false),[error,E]=useState('');
+ const lock=useRef(false),seq=useRef(0);
+ const cache=usePanelSnapshot158('stock-inbound-comparison165',dashboardScope158(null,token,wh),{},{}),data=cache.data;
+ useEffect(()=>()=>{seq.current++;},[wh]);
+ const refresh=async()=>{if(lock.current||!wh||!cache.ready)return;lock.current=true;B(true);E('');const run=++seq.current;
+ try{const d=await wmsRead59(token,'stk_inbound_comparison165',{p_wh:wh});if(!Array.isArray(d?.rows)||d.rows.length!==3)throw Error('Invalid comparison response');if(run===seq.current)cache.commit(d);}catch(e){if(run===seq.current)E(e.message);}finally{lock.current=false;if(run===seq.current)B(false);}};
+ const n=v=>Number(v).toLocaleString('en-PK',{maximumFractionDigits:2}), label=m=>new Date(m+'-01T00:00:00Z').toLocaleDateString('en-GB',{month:'long',year:'numeric',timeZone:'UTC'});
+ const money=(r,k)=>Number(r[k+'_unpriced'])>0?'Incomplete · '+n(r[k+'_unpriced'])+' pcs unpriced':'PKR '+n(r[k+'_value']);
+ const rows=data?.rows||[],current=rows[2],previous=rows[1],colors=['#3289df','#efa725'];
+ const valueChange=k=>Number(current[k+'_unpriced'])||Number(previous[k+'_unpriced'])?{text:'Value comparison unavailable · missing prices',color:'#64748b'}:stockingChange165(Number(current[k+'_value']),Number(previous[k+'_value']));
+ const max=Math.max(1,...rows.flatMap(r=>[Number(r.grn_qty),Number(r.dispatch_qty)]));
+ const exportData=()=>exportCSV('Stocking_Comparison_'+data.to_date+'.csv',['Month','GRN QTY','GRN sale value PKR','GRN unpriced pcs','Dispatch QTY','Dispatch sale value PKR','Dispatch unpriced pcs'],rows.map(r=>[r.month,r.grn_qty,Number(r.grn_unpriced)?'Incomplete':r.grn_value,r.grn_unpriced,r.dispatch_qty,Number(r.dispatch_unpriced)?'Incomplete':r.dispatch_value,r.dispatch_unpriced]));
+ return h('section',{className:'comparison165','aria-label':'Monthly GRN and Dispatch comparison',style:{marginTop:20,padding:20,border:'1px solid #dce5ec',borderRadius:12,background:'#fff',color:'#1d354b'}},
+ h('style',null,'.comparison165 .comparison-cards165{display:grid;grid-template-columns:1fr 1fr;gap:14px}.comparison165 .comparison-chart165{min-width:650px}.comparison165 th,.comparison165 td{padding:12px!important}.comparison165 button:focus-visible{outline:2px solid #267775;outline-offset:3px}@media(max-width:650px){.comparison165 .comparison-cards165{grid-template-columns:1fr}}'),
+ h('div',{className:'sm88-panel-head'},h('div',null,h('h3',null,'Monthly GRN & Dispatch Comparison'),h('p',{className:'sm88-muted'},'Previous two months + current month · All sources · Current month through today')),h('div',{className:'sm88-toolbar'},h('button',{className:'sm88-button sm88-primary',disabled:busy||!wh||!cache.ready,onClick:refresh},busy?'Loading…':'Refresh comparison'),h('button',{className:'sm88-button',disabled:!data||busy,onClick:exportData},'Export comparison CSV'))),
+ h('p',{className:'sm88-muted'},'This three-month panel is independent of the From / To / Source filters above.'),cache.note,
+ error&&h('p',{role:'alert',className:'sm88-error'},error+(data?' · Previous successful comparison retained.':'')),
+ !data&&h('p',{className:'sm88-muted'},'Select Refresh comparison to load the last three months.'),
+ data&&h(React.Fragment,null,
+ h('p',{className:'sm88-muted'},data.from_date+' — '+data.to_date+' · As of '+new Date(data.as_of).toLocaleString('en-GB',{timeZone:'Asia/Karachi'})+' PKT'),
+ h('div',{className:'comparison-cards165'},...['grn','dispatch'].map((k,i)=>{const change=valueChange(k);return h('div',{key:k,style:{padding:18,border:'1px solid #dce5ec',borderTop:'3px solid '+colors[i],borderRadius:9}},h('span',{className:'sm88-label'},'CURRENT MONTH · '+(k==='grn'?'GRN':'DISPATCH')),h('strong',{style:{display:'block',fontSize:28,margin:'8px 0'}},n(current[k+'_qty'])+' pcs'),h('div',null,money(current,k)),h('small',{style:{display:'block',marginTop:6,color:change.color}},change.text+' · value vs previous month'));})),
+ h('div',{style:{marginTop:20,overflowX:'auto'}},h('div',{style:{display:'flex',gap:24,marginBottom:10}},h('b',{style:{color:colors[0]}},'● GRN QTY'),h('b',{style:{color:colors[1]}},'● Dispatch QTY')),
+ h('svg',{className:'comparison-chart165',viewBox:'0 0 1080 355',style:{width:'100%',display:'block'},role:'img','aria-label':'Three months of GRN and Dispatch quantities; current-month change versus previous month'},
+ ...[0,.25,.5,.75,1].flatMap((v,i)=>[h('line',{key:'grid'+i,x1:75,x2:1060,y1:285-v*190,y2:285-v*190,stroke:'#e4ebf1'}),h('text',{key:'axis'+i,x:65,y:289-v*190,textAnchor:'end',fill:'#728296',fontSize:12},n(Math.round(v*max)))]),
+ ...rows.flatMap((r,i)=>{const base=125+i*320;return [i===2&&h('rect',{key:'highlight',x:base-20,y:12,width:290,height:292,rx:8,fill:'#f1f7fb',opacity:.7}),h('text',{key:'month'+i,x:base+122,y:330,textAnchor:'middle',fill:'#1d354b',fontSize:14},label(r.month)+(i===2?' · Current':'')),...['grn','dispatch'].flatMap((k,j)=>{const value=Number(r[k+'_qty']),height=190*value/max,x=base+j*140;const change=i===2?stockingChange165(value,Number(previous[k+'_qty'])):null;return [h('rect',{key:k+i,x,y:285-height,width:104,height,rx:4,fill:colors[j]}),h('text',{key:k+'qty'+i,x:x+52,y:273-height,textAnchor:'middle',fill:'#1d354b',fontSize:14,fontWeight:700},n(value)),change&&h('text',{key:k+'change'+i,x:x+52,y:245-height,textAnchor:'middle',fill:change.color,fontSize:11,fontWeight:700},change.text)];})];}))),
+ h('p',{className:'sm88-muted'},'Pieces (PCS) · Current-month bars compare with previous full-month totals; this is not a same-day comparison.'),
+ h('div',{className:'sm88-table-wrap',style:{overflowX:'auto'}},h('table',null,h('thead',null,h('tr',null,...['Month','GRN QTY','GRN sale value (PKR)','Dispatch QTY','Dispatch sale value (PKR)'].map(t=>h('th',{key:t},t)))),h('tbody',null,...rows.map((r,i)=>h('tr',{key:r.month,style:i===2?{background:'#f1f7fb',fontWeight:700}:{}},...[label(r.month)+(i===2?' · Current':''),n(r.grn_qty),money(r,'grn'),n(r.dispatch_qty),money(r,'dispatch')].map((v,j)=>h('td',{key:j},v))))))),
+ h('p',{className:'sm88-muted'},'GRN = accepted OK pieces posted, using the same original-DC basis as Inbound Progress. Dispatch = dispatched/received STR pieces by dispatch date.'),h('p',{className:'sm88-muted'},data.valuation_basis+' Missing or ambiguous prices are marked Incomplete. A zero previous-month baseline shows N/A.')));
+}
+function StockingRevisions165({token,profile,wh,showToast,onChanged}) {
+ const h=React.createElement,[rows,R]=useState([]),[detail,D]=useState(null),[busy,B]=useState(false),[error,E]=useState(''),[search,Sr]=useState(''),[helper,H]=useState('');
+ const lock=useRef(false),alive=useRef(true);
+ useEffect(()=>{alive.current=true;return()=>{alive.current=false;};},[]);
+ const list=async()=>{const d=await wmsRead59(token,'stk_revision_read165',{p_wh:wh});if(alive.current)R(d.rows||[]);};
+ const open=async(id,query='',offset=0)=>{const d=await wmsRead59(token,'stk_revision_read165',{p_wh:wh,p_id:id,p_search:query,p_offset:offset});if(alive.current){D(d);H(old=>d.helpers.some(x=>x.id===old)?old:d.helpers.some(x=>x.id===d.revision.previous_helper)?d.revision.previous_helper:'');}};
+ const run=async(fn)=>{if(lock.current)return;lock.current=true;B(true);E('');try{await fn();}catch(e){if(alive.current)E(e.message);}finally{lock.current=false;if(alive.current)B(false);}};
+ useEffect(()=>{if(wh)run(list);},[wh]);
+ const action=async(kind,extra={})=>{const r=detail.revision;await wmsRpc(token,'stk_revision_action165',{p_wh:wh,p_str:r.str_number,p_destination:r.destination,p_action:kind,p_revision:r.id,p_expected:r.revision,...extra},{once:true});if(kind==='resend'){D(null);Sr('');showToast('Revised STR resent to the selected packer. Repack using the updated item list.');}else await open(r.id,search,detail.offset);await list();if(onChanged)await onChanged();};
+ const btn=(label,fn,disabled=false)=>h('button',{type:'button',style:S.secondaryBtnSm,disabled:busy||disabled,onClick:()=>run(fn)},label);
+ return h('section',{className:'w60-panel',style:{marginBottom:20},'aria-label':'Reverted STR revisions'},h('div',{className:'w60-subhead'},h('div',null,h('h3',null,'Reverted STRs · Executive revision'),h('p',null,'Review the reason, revise items, then finalize and resend the same STR to packing.')),btn('Refresh revisions',async()=>{await list();if(detail)await open(detail.revision.id,search,detail.offset);})),error&&h('p',{className:'w60-notice error',role:'alert'},error),busy&&h('p',{role:'status'},'Updating…'),
+ !detail?h(React.Fragment,null,!rows.length&&h('p',null,'No STRs awaiting revision.'),...rows.map(r=>h('div',{key:r.id,style:{padding:12,borderBottom:'1px solid #dce5ec'}},h('b',null,r.str_number+' · '+r.destination),h('p',null,r.reason),btn('Review & revise',async()=>{Sr('');H('');await open(r.id);})))):
+ h(React.Fragment,null,btn('← Reverted STR list',async()=>{D(null);await list();}),h('h3',null,detail.revision.str_number+' · '+detail.revision.destination),h('p',null,'Revert reason: '+detail.revision.reason),h('p',null,'Revision '+detail.revision.revision+' · Returned '+new Date(detail.revision.created_at).toLocaleString('en-GB',{timeZone:'Asia/Karachi'})+' PKT'),
+ h('p',{className:'w60-notice'},'Previous packing labels are void. Removed quantity returns to pending putaway. Added lines must already be available in Distribution for this destination.'),
+ h('div',{className:'w60-table'},h('table',null,h('thead',null,h('tr',null,...['Barcode','Product','Keep quantity','Action'].map(t=>h('th',{key:t},t)))),h('tbody',null,...detail.lines.map(l=>h('tr',{key:l.id},h('td',null,l.barcode),h('td',null,l.product),h('td',null,l.qty),h('td',null,Number(l.qty)>0?btn('Reduce / Remove',async()=>{const value=prompt('Quantity to KEEP (0 removes the item): '+l.qty);if(value===null)return;const qty=Number(value);if(!value.trim()||!Number.isInteger(qty)||qty<0||qty>=Number(l.qty))throw Error('Enter a smaller whole quantity, or 0 to remove.');const reason=prompt('Reason for quantity change');if(!reason?.trim())return;await action('reduce',{p_line:l.id,p_qty:qty,p_reason:reason.trim()});}):'Removed')))))),
+ h('h4',null,'Add items from Distribution'),h('div',{className:'w60-filterbar'},h('input',{style:S.input,value:search,placeholder:'Search barcode / product',disabled:busy,onChange:e=>Sr(e.target.value)}),btn('Search available',()=>open(detail.revision.id,search,0))),
+ h('div',{className:'w60-table'},h('table',null,h('thead',null,h('tr',null,...['Barcode','Product','Supplier / GRN','Available quantity','Action'].map(t=>h('th',{key:t},t)))),h('tbody',null,...detail.available.map(l=>h('tr',{key:l.id},h('td',null,l.barcode),h('td',null,l.product),h('td',null,(l.supplier||'—')+' / '+(l.grn_number||'—')),h('td',null,l.qty),h('td',null,btn('Add line',()=>action('add',{p_line:l.id})))))))),
+ !detail.available.length&&h('p',null,'No matching available distribution lines. Allocate additional GRN stock to this destination first.'),
+ h('div',{className:'w60-pagination'},btn('Previous',()=>open(detail.revision.id,search,Math.max(0,detail.offset-50)),detail.offset===0),h('span',null,(detail.total?detail.offset+1:0)+'–'+(detail.offset+detail.available.length)+' of '+detail.total),btn('Next',()=>open(detail.revision.id,search,detail.offset+50),detail.offset+50>=detail.total)),
+ h('p',null,'To add only part of a line, add it and use Reduce / Remove to set the quantity to keep.'),
+ h('div',{className:'w60-filterbar'},h('label',null,'Resend to packer ',h('select',{style:S.input,value:helper,disabled:busy,onChange:e=>H(e.target.value)},h('option',{value:''},'Choose Logistic Helper…'),...detail.helpers.map(p=>h('option',{key:p.id,value:p.id},p.name)))),h('button',{style:S.primaryBtnSm,disabled:busy||!helper||!detail.lines.some(l=>Number(l.qty)>0),onClick:()=>run(async()=>{if(!confirm('Finalize '+detail.revision.str_number+' and resend the revised items to the selected packer? All items must be packed again.'))return;await action('resend',{p_helper:helper});})},'Finalize & Resend to Packer'))));
+}
+
 function StockingInbound143({
   token,
   profile
@@ -29660,7 +29719,7 @@ function StockingInboundPanel143({
     className: 'sm88-label'
   }, title), h('strong', {
     className: 'sm88-value'
-  }, value)))), progress ? h(React.Fragment, null, table([progressCols[0], progressCols[1], progressCols[2], progressCols[3], progressCols[9], progressCols[10], progressCols[13], progressCols[14]], data.groups), h('p', {
+  }, value)))), progress ? h(React.Fragment, null, table([progressCols[0], progressCols[1], progressCols[2], progressCols[3], progressCols[9], progressCols[10], progressCols[13], progressCols[14]], data.groups), h(StockingComparison165, {token, wh}), h('p', {
     className: 'sm88-muted'
   }, 'Received cohort · ' + number(total.inspected_dcs) + ' inspections complete · ' + number(total.received_cohort_posted) + ' DCs since posted · ' + number(total.received_cohort_posted_pcs) + ' accepted pcs.'), h('p', {
     className: 'sm88-muted'
@@ -33961,6 +34020,17 @@ function StockingLogisticsWork73({
       qty: amount
     });
   };
+  const revertToExecutive165 = () => run(async () => {
+    const reason = prompt('Supply Chain plan revision — reason for reverting this STR to Executive');
+    if (!reason?.trim()) return;
+    if (reason.trim().length < 3) throw new Error('Enter a clear revision reason.');
+    if (!confirm('Revert ' + job.str_number + ' / ' + job.destination + '? Existing packing labels will be void and carton scans cleared (history is retained). Separate/unpack these items for the revised plan; they must be packed again after resend.')) return;
+    await api('stk_revision_action165', {p_wh:wh,p_str:job.str_number,p_destination:job.destination,p_action:'revert',p_reason:reason.trim()}, true);
+    setJob(null); setDetail(null); setPackageId('');
+    showToast('STR reverted. Executive can revise it in GRN Distribution → Reverted STRs.');
+    await load();
+  });
+  const canRevert165 = canWork && detail?.lines?.length > 0 && detail.lines.every(l => l.source === 'grn_distribution' && l.status === 'reserved') && (!detail.shipment || ['packing','rtd'].includes(detail.shipment.status)) && (profile.role !== 'logistics_officer' || (detail.shipment ? detail.shipment.owner_id === profile.id : detail.lines.every(l=>l.assigned_packer===profile.id)));
   const availableToWork = canWork && detail?.shipment?.status === 'packing' && (profile.role !== 'logistics_officer' || detail.shipment.owner_id === profile.id);
   const required = detail?.lines.reduce((n, l) => n + Number(l.qty), 0) || 0,
     packed = detail?.lines.reduce((n, l) => n + Number(l.packed_qty), 0) || 0,
@@ -34012,7 +34082,7 @@ function StockingLogisticsWork73({
       setDetail(null);
       setPackageId('');
     })
-  }, "← STR list"), /*#__PURE__*/React.createElement("div", {
+  }, "← STR list"), canRevert165 && React.createElement("button", {style:{...S.secondaryBtnSm,marginLeft:10,color:"#a43b31"},disabled:busy,onClick:revertToExecutive165}, "↩ Revert to Executive"), /*#__PURE__*/React.createElement("div", {
     className: "w60-jobhead"
   }, /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("span", {
     className: "w60-eyebrow"
@@ -34586,7 +34656,7 @@ function StockingDistribution61({
     style: S.secondaryBtnSm,
     disabled: busy,
     onClick: wmsAction55(() => load(supplier, dest, data.offset))
-  }, "Refresh distribution")), error && /*#__PURE__*/React.createElement("div", {
+  }, "Refresh distribution")), React.createElement(StockingRevisions165, {token, profile, wh, showToast, onChanged: () => {setSelected({}); return load();}}), error && /*#__PURE__*/React.createElement("div", {
     className: "w60-notice error",
     role: "alert"
   }, error), done && /*#__PURE__*/React.createElement("div", {
