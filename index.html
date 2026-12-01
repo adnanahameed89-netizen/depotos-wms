@@ -9433,10 +9433,17 @@ function OrdersBase112({
           token: e
         })) || [];
         Ce(Object.fromEntries(c.map(e => [e.id, e])));
-        const s = await sb("/rest/v1/returns?select=id,order_id", {
+        const s = await sb("/rest/v1/returns?select=id,order_id,received_at", {
           token: e
         });
-        ge((s || []).length), Ve(new Set((s || []).map(e => e.order_id).filter(Boolean)));
+        // Return Orders card = returns RECEIVED this month (PKT). Full list still feeds the in-transit exclusion set below.
+        const pktNow = new Date(Date.now() + 18e6),
+          monthStart = Date.UTC(pktNow.getUTCFullYear(), pktNow.getUTCMonth(), 1) - 18e6,
+          monthEnd = Date.UTC(pktNow.getUTCFullYear(), pktNow.getUTCMonth() + 1, 1) - 18e6;
+        ge((s || []).filter(row => {
+          const ts = Date.parse(row.received_at);
+          return ts >= monthStart && ts < monthEnd;
+        }).length), Ve(new Set((s || []).map(e => e.order_id).filter(Boolean)));
         const d = (o || []).map(e => e.id);
         if (d.length) {
           const t = 150,
@@ -10621,7 +10628,7 @@ function OrdersBase112({
         fontSize: 11,
         marginTop: 2
       }
-    }, "Return Orders")));
+    }, "Return Orders · This month")));
   })(), React.createElement("div", {
     style: {
       ...S.panel,
