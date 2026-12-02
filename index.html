@@ -9355,6 +9355,7 @@ function OrdersBase112({
   });
   const resolutionOnly135 = t.role === 'sales_resolution_executive';
   const [courier64, setCourier64] = useState('');
+  const [orderDateBasisFix, setOrderDateBasisFix] = useState('received');
   const courierKey64 = v => {
     const s = String(v || '').trim(),
       k = s.toLowerCase().replace(/[^a-z0-9]/g, '');
@@ -9422,16 +9423,14 @@ function OrdersBase112({
           }
         })]);
         setMonthStats136(stats);
-        i(o || []);
+        i(o || []); ve({});
         const l = (await sb("/rest/v1/profiles?select=*", {
           token: e
         })) || [];
         ae(Object.fromEntries(l.map(e => [e.id, e]))), ye(l.filter(e => ["picker", "packer", "supervisor"].includes(e.role) && e.warehouse_id === t.warehouse_id)), ue((await sb(`/rest/v1/totes?warehouse_id=eq.${t.warehouse_id}&status=eq.open&select=*`, {
           token: e
         })) || []);
-        const c = (await sb(`/rest/v1/totes?warehouse_id=eq.${t.warehouse_id}&select=*`, {
-          token: e
-        })) || [];
+        const c = await sbPaged(e, `/rest/v1/totes?warehouse_id=eq.${t.warehouse_id}&select=*&order=id.asc`);
         Ce(Object.fromEntries(c.map(e => [e.id, e])));
         const s = await sb("/rest/v1/returns?select=id,order_id,received_at", {
           token: e
@@ -9450,28 +9449,24 @@ function OrdersBase112({
             a = {};
           for (let n = 0; n < d.length; n += t) {
             const r = d.slice(n, n + t),
-              o = await sb(`/rest/v1/sales_order_lines?order_id=in.(${r.join(",")})&select=order_id,qty`, {
-                token: e
-              });
+              o = await sbPaged(e, `/rest/v1/sales_order_lines?order_id=in.(${r.join(",")})&select=id,order_id,qty&order=id.asc`);
             for (const e of o || []) a[e.order_id] || (a[e.order_id] = {
               count: 0,
               qty: 0
             }), a[e.order_id].count += 1, a[e.order_id].qty += e.qty;
           }
           ee(a);
-          const n = {};
-          for (let a = 0; a < d.length; a += t) {
-            const r = d.slice(a, a + t),
-              o = (await sb(`/rest/v1/pick_tasks?order_id=in.(${r.join(",")})&select=order_id,assigned_to,tote_id`, {
-                token: e
-              })) || [];
-            for (const e of o) n[e.order_id] = {
-              assignedTo: e.assigned_to,
-              toteId: e.tote_id
-            };
+          const picksFix = [], packsFix = [];
+          for (let startFix = 0; startFix < d.length; startFix += 80) {
+            const idsFix = d.slice(startFix, startFix + 80).join(",");
+            const [pickRowsFix, packRowsFix] = await Promise.all([
+              sbPaged(e, `/rest/v1/pick_tasks?order_id=in.(${idsFix})&select=*&order=id.asc`),
+              sbPaged(e, `/rest/v1/pack_tasks?order_id=in.(${idsFix})&status=eq.pending&select=*&order=id.asc`)
+            ]);
+            picksFix.push(...pickRowsFix); packsFix.push(...packRowsFix);
           }
-          ve(n);
-        }
+          ve(ecomAssignmentIndexFix(picksFix, packsFix, c));
+        } else { ee({}); ve({}); }
       } catch (e) {
         a("Load failed: " + e.message, "err");
       }
@@ -9479,10 +9474,10 @@ function OrdersBase112({
   useEffect(() => {
     Ue();
   }, [Ue]), useEffect(() => (window.addEventListener("app-reconnect", Ue), () => window.removeEventListener("app-reconnect", Ue)), [Ue]);
-  const Ge = l.filter(e => "received" === e.status && (!courier64 || courierKey64(e.courier) === courier64) && (!Pe || new Date(e.received_at) >= new Date(Pe + "T00:00:00")) && (!Ae || new Date(e.received_at) < new Date(new Date(Ae + "T00:00:00").getTime() + 864e5)) && (!xe || ke[e.id]?.assignedTo === xe) && (!De || ke[e.id]?.toteId === De)),
+  const Ge = l.filter(e => "received" === e.status && (!courier64 || courierKey64(e.courier) === courier64) && ecomDateMatchFix(e, ke[e.id], orderDateBasisFix, Pe, Ae, xe, De) && ecomAssignmentMatchFix(ke[e.id], xe, De)),
     [He, Ke] = useState("all"),
     Qe = e => 1 === (Z[e]?.count || 0) && 1 === Number(Z[e]?.qty) ? "single" : "multi",
-    Ye = (Ge.filter(e => "all" === He || Qe(e.id) === He), l.filter(e => (!courier64 || courierKey64(e.courier) === courier64) && (!X || "return_in_transit" === X || e.status === X || "dispatched" === X && "handed_over" === e.status) && ("return_in_transit" !== X || ["0002", "0006", "0007"].includes(e.courier_status_code) && !je.has(e.id)) && ("received" !== e.status || "all" === He || Qe(e.id) === He) && (!xe || ke[e.id]?.assignedTo === xe) && (!Pe || new Date(e.received_at) >= new Date(Pe + "T00:00:00")) && (!Ae || new Date(e.received_at) < new Date(new Date(Ae + "T00:00:00").getTime() + 864e5)) && (!De || ke[e.id]?.toteId === De))),
+    Ye = (Ge.filter(e => "all" === He || Qe(e.id) === He), l.filter(e => (!courier64 || courierKey64(e.courier) === courier64) && (!X || "return_in_transit" === X || e.status === X || "dispatched" === X && "handed_over" === e.status) && ("return_in_transit" !== X || ["0002", "0006", "0007"].includes(e.courier_status_code) && !je.has(e.id)) && ("received" !== e.status || "all" === He || Qe(e.id) === He) && ecomAssignmentMatchFix(ke[e.id], xe, De) && ecomDateMatchFix(e, ke[e.id], orderDateBasisFix, Pe, Ae, xe, De))),
     Xe = 100,
     Je = Math.max(1, Math.ceil(Ye.length / Xe)),
     Ze = Math.min(Le, Je),
@@ -10985,7 +10980,8 @@ function OrdersBase112({
       color: "#6B6355",
       fontSize: 12
     }
-  }, "Received date:"), React.createElement("input", {
+  
+  }, "Date filter:"), React.createElement("select", {style: {...S.input, maxWidth: 200}, value: orderDateBasisFix, onChange: event => {setOrderDateBasisFix(event.target.value); We(1);}}, React.createElement("option", {value:"received"}, "Order received date"), React.createElement("option", {value:"assigned"}, "Picking assigned date")), React.createElement("input", {
     type: "date",
     style: {
       ...S.input,
@@ -11008,7 +11004,7 @@ function OrdersBase112({
   }), React.createElement("button", {
     style: S.secondaryBtnSm,
     onClick: wmsAction55(() => {
-      const e = new Date().toISOString().slice(0, 10);
+      const e = new Intl.DateTimeFormat("en-CA", {timeZone:"Asia/Karachi", year:"numeric", month:"2-digit", day:"2-digit"}).format(new Date());
       Te(e), qe(e);
     })
   }, "Today"), React.createElement("span", {
@@ -11023,7 +11019,7 @@ function OrdersBase112({
       minWidth: 180
     },
     value: xe,
-    onChange: e => Be(e.target.value)
+    onChange: e => { Be(e.target.value); if(e.target.value) setOrderDateBasisFix("assigned"); J(null); We(1); }
   }, React.createElement("option", {
     value: ""
   }, "All users"), pe.map(e => React.createElement("option", {
@@ -11042,7 +11038,7 @@ function OrdersBase112({
       fontFamily: "'IBM Plex Mono', monospace"
     },
     value: De,
-    onChange: e => Fe(e.target.value)
+    onChange: e => { Fe(e.target.value); if(e.target.value) setOrderDateBasisFix("assigned"); J(null); We(1); }
   }, React.createElement("option", {
     value: ""
   }, "All totes"), Object.values(we).sort((e, t) => e.tote_number.localeCompare(t.tote_number)).map(e => React.createElement("option", {
@@ -11051,7 +11047,7 @@ function OrdersBase112({
   }, e.tote_number))), (Pe || Ae || xe || De) && React.createElement("button", {
     style: S.secondaryBtnSm,
     onClick: wmsAction55(() => {
-      Te(""), qe(""), Be(""), Fe("");
+      Te(""), qe(""), Be(""), Fe(""); setOrderDateBasisFix("received");
     })
   }, "Clear all"), nt > 0 && React.createElement("button", {
     style: {
@@ -11164,7 +11160,7 @@ function OrdersBase112({
         qty: 0
       },
       o = "received" === n.status ? Qe(n.id) : null,
-      l = ke[n.id],
+      l = ecomAssignmentDisplayFix(ke[n.id], xe, De),
       i = l?.assignedTo && te[l.assignedTo]?.full_name || "—",
       c = l?.toteId && we[l.toteId]?.tote_number || "—",
       s = "0005" === n.courier_status_code ? "#4CAF7D" : ["0002", "0006", "0007"].includes(n.courier_status_code) ? "#E5484D" : n.courier_status_code ? "#5B9EE8" : "#8A8272";
@@ -12923,12 +12919,100 @@ function PickingView({
     text: "No queued orders."
   }))))))));
 }
+// E-commerce assignment/filter repair. No inventory or order-status writes.
+function ecomSameIdFix(a, b) {
+  return a != null && b != null && String(a) === String(b);
+}
+function ecomAssignmentIndexFix(picks, packs, totes) {
+  const latest = rows => {
+    const result = {};
+    const ordered = [...(rows || [])].sort((a, b) =>
+      (Date.parse(a.assigned_at || a.started_at || a.completed_at || a.created_at) || 0) - (Date.parse(b.assigned_at || b.started_at || b.completed_at || b.created_at) || 0) ||
+      String(a.id).localeCompare(String(b.id), undefined, {numeric: true}));
+    for (const row of ordered) if (!['cancelled', 'superseded'].includes(row.status)) result[row.order_id] = row;
+    return result;
+  };
+  const pickMap = latest(picks), packMap = latest((packs || []).filter(p => p.status === 'pending'));
+  const toteMap = Object.fromEntries((totes || []).map(t => [t.id, t]));
+  const result = {};
+  for (const id of new Set([...Object.keys(pickMap), ...Object.keys(packMap)])) {
+    const pick = pickMap[id], pack = packMap[id], assignments = [];
+    if (pick) {
+      const tote = toteMap[pick.tote_id];
+      assignments.push({assignedTo: pick.assigned_to || tote?.assigned_to, toteId: pick.tote_id, assignedAt: pick.assigned_at});
+    }
+    if (pack) {
+      const toteId = pack.tote_id || pick?.tote_id, tote = toteMap[toteId];
+      assignments.push({assignedTo: tote?.locked_by || pack.assigned_to, toteId, assignedAt: ecomSameIdFix(toteId, pick?.tote_id) ? pick?.assigned_at : null});
+    } else if (pick) {
+      const tote = toteMap[pick.tote_id];
+      if (tote?.status === 'picked' && tote.locked_by) assignments.push({assignedTo: tote.locked_by, toteId: tote.id, assignedAt: pick.assigned_at});
+    }
+    result[id] = {...assignments[0], assignments};
+  }
+  return result;
+}
+function ecomAssignmentMatchFix(entry, user, tote) {
+  if (!user && !tote) return true;
+  return (entry?.assignments || []).some(a =>
+    (!user || ecomSameIdFix(a.assignedTo, user)) && (!tote || ecomSameIdFix(a.toteId, tote)));
+}
+function ecomAssignmentDisplayFix(entry, user, tote) {
+  return (entry?.assignments || []).find(a =>
+    (!user || ecomSameIdFix(a.assignedTo, user)) && (!tote || ecomSameIdFix(a.toteId, tote))) || entry;
+}
+async function ecomAssignPackerFix(token, actor, toteId, packerId) {
+  const query = `/rest/v1/totes?id=eq.${encodeURIComponent(toteId)}&warehouse_id=eq.${encodeURIComponent(actor.warehouse_id)}`;
+  let rows;
+  try {
+    rows = await sb(query + '&status=eq.picked&locked_by=is.null', {
+      method: 'PATCH', token, prefer: 'return=representation', body: {locked_by: packerId}
+    });
+  } catch (error) {
+    // A lost response can occur after a successful write. Re-read before reporting failure.
+    let current;
+    try { current = (await sb(query + '&select=id,locked_by,status', {token}))?.[0]; } catch (_) {}
+    if (!current || !ecomSameIdFix(current.locked_by, packerId)) throw error;
+    rows = [current];
+  }
+  if (!rows?.length) {
+    const current = (await sb(query + '&select=id,locked_by,status', {token}))?.[0];
+    if (!current || !ecomSameIdFix(current.locked_by, packerId)) {
+      throw new Error(current?.locked_by ? 'Tote kisi aur packer ko assign ho chuki hai. Refresh karein.' :
+        'Assignment save nahi hui. Tote status ya update permission check karein, phir refresh karein.');
+    }
+    rows = [current];
+  }
+  if (!ecomSameIdFix(rows[0].locked_by, packerId)) throw new Error('Server ne selected packer ki assignment confirm nahi ki. Refresh karein.');
+  let auditWarning = '';
+  try {
+    await sb('/rest/v1/event_log', {method: 'POST', token, body: {
+      entity_type: 'tote', entity_id: toteId, user_id: actor.id,
+      action: 'assigned_to_packer', metadata: {packer_id: packerId}
+    }});
+  } catch (error) {
+    auditWarning = 'Assignment saved, lekin audit log save nahi hua: ' + error.message;
+  }
+  return {tote: rows[0], auditWarning};
+}
+
+function ecomDateMatchFix(order, entry, basis, from, to, user, tote) {
+  if (!from && !to) return true;
+  const value = basis === 'assigned' ? ecomAssignmentDisplayFix(entry, user, tote)?.assignedAt : order.received_at;
+  const ms = Date.parse(value);
+  if (!Number.isFinite(ms)) return false;
+  return (!from || ms >= Date.parse(from + 'T00:00:00+05:00')) &&
+    (!to || ms < Date.parse(to + 'T00:00:00+05:00') + 86400000);
+}
+
 function PackingView({
   token: e,
   profile: t,
   showToast: a
 }) {
   const cartonToken124 = e;
+  const packAssignLockFix = useRef(new Set());
+  const [packAssignBusyFix, setPackAssignBusyFix] = useState({});
   const [cartonReady124, setCartonReady124] = useState(null),
     [bulkChoice124, setBulkChoice124] = useState(null),
     [bulkRound124, setBulkRound124] = useState(0);
@@ -12962,9 +13046,7 @@ function PackingView({
     H = W.filter(e => "packer" === e.role),
     K = useCallback(async () => {
       try {
-        const [a, n, o, i] = await Promise.all([sbPaged(e, "/rest/v1/pack_tasks?status=eq.pending&select=*&order=id.asc"), sb(`/rest/v1/totes?warehouse_id=eq.${t.warehouse_id}&status=eq.picked&select=*`, {
-            token: e
-          }), sbPaged(e, `/rest/v1/bins?wms_retired167=eq.false&warehouse_id=eq.${t.warehouse_id}&select=*&order=id`), sb(`/rest/v1/profiles?warehouse_id=eq.${t.warehouse_id}&select=*`, {
+        const [a, n, o, i] = await Promise.all([sbPaged(e, "/rest/v1/pack_tasks?status=eq.pending&select=*&order=id.asc"), sbPaged(e, `/rest/v1/totes?warehouse_id=eq.${t.warehouse_id}&status=eq.picked&select=*&order=id.asc`), sbPaged(e, `/rest/v1/bins?wms_retired167=eq.false&warehouse_id=eq.${t.warehouse_id}&select=*&order=id`), sb(`/rest/v1/profiles?warehouse_id=eq.${t.warehouse_id}&select=*`, {
             token: e
           })]),
           c = await fetchByIds(e, "sales_orders", (a || []).map(e => e.order_id), "id,external_order_id,courier,status,delivery_city,receiver_name,raw_data");
@@ -12984,7 +13066,7 @@ function PackingView({
           return !u.has(t) && (u.add(t), !0);
         })), l(Object.fromEntries((c || []).map(e => [e.id, e]))), d(n || []), $(o || []);
       } catch (e) {
-        a("Load failed", "err");
+        a("Packing load failed: " + e.message, "err");
       }
     }, [e, t.warehouse_id]);
   useEffect(() => {
@@ -13103,7 +13185,7 @@ function PackingView({
           locked_by: t.id
         }), U(!1);
       } catch (e) {
-        a("Tote open nahi ho saki", "err");
+        a("Tote open nahi ho saki: " + e.message, "err");
       } else a("Tote nahi mila ya abhi picking complete nahi hui", "err");
     },
     le = async () => {
@@ -13795,35 +13877,30 @@ function PackingView({
           fontSize: 12,
           maxWidth: 220
         },
-        defaultValue: "",
-        onChange: n => n.target.value && (async (n, r) => {
-          if (r) try {
-            await sb(`/rest/v1/totes?id=eq.${n}`, {
-              method: "PATCH",
-              token: e,
-              body: {
-                locked_by: r
-              }
-            });
-            const o = s.find(e => e.id === n),
-              l = W.find(e => e.id === r);
-            await sb("/rest/v1/event_log", {
-              method: "POST",
-              token: e,
-              body: {
-                entity_type: "tote",
-                entity_id: n,
-                user_id: t.id,
-                action: "assigned_to_packer",
-                metadata: {
-                  packer_id: r
-                }
-              }
-            }), a(`${o?.tote_number || "Tote"} → ${l?.full_name || "Packer"} ko assign ho gayi`), K();
-          } catch (e) {
-            a("Assign failed", "err");
-          }
-        })(r.id, n.target.value)
+        value: packAssignBusyFix[r.id] || "",
+        disabled: !!packAssignBusyFix[r.id],
+        onChange: event => {
+          const packerId = event.target.value, toteId = r.id;
+          if (!packerId || packAssignLockFix.current.has(toteId)) return;
+          packAssignLockFix.current.add(toteId);
+          setPackAssignBusyFix(state => ({...state, [toteId]: packerId}));
+          (async () => {
+            try {
+              const result = await ecomAssignPackerFix(e, t, toteId, packerId);
+              d(rows => rows.map(row => ecomSameIdFix(row.id, toteId) ? {...row, locked_by: packerId} : row));
+              const packer = W.find(row => ecomSameIdFix(row.id, packerId));
+              a(`${r.tote_number || "Tote"} → ${packer?.full_name || "Packer"} ko assign ho gayi`);
+              if (result.auditWarning) ye(result.auditWarning);
+              await K();
+            } catch (error) {
+              const message = 'Assign failed: ' + error.message;
+              ye(message); a(message, 'err');
+            } finally {
+              packAssignLockFix.current.delete(toteId);
+              setPackAssignBusyFix(state => { const next = {...state}; delete next[toteId]; return next; });
+            }
+          })();
+        }
       }, React.createElement("option", {
         value: ""
       }, "Packer select karein…"), H.map(e => React.createElement("option", {
