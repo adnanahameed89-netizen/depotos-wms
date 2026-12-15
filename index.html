@@ -19532,7 +19532,7 @@ function PnaView({
     onClick: wmsAction55(() => {
       d(t), u("");
     })
-  }, "📍 Transfer to Saleable"), React.createElement("button", {
+  }, "📍 Transfer to Saleable"), t.role === "admin" && React.createElement("button", {
     style: {
       ...S.secondaryBtnSm,
       color: "#E5484D",
@@ -19540,19 +19540,11 @@ function PnaView({
     },
     disabled: p,
     onClick: wmsAction55(() => (async t => {
-      if (window.confirm("Remaining PNA stock write off karna hai?")) {
-        y(!0);
-        try {
-          const n = await wmsRpc(e, "wms_pna_writeoff", {
-            p_record: t.id
-          });
-          a("Write-off saved: " + n), await h();
-        } catch (e) {
-          a(e.message, "err");
-        } finally {
-          y(!1);
-        }
-      }
+      const qty = Number(prompt("Write-off quantity", String(t.qty - (t.resolved_qty || 0))));
+      const reason = prompt("Write-off reason"); const approval = prompt("Approval reference");
+      if (!Number.isInteger(qty)||qty<=0||!reason?.trim()||!approval?.trim()||!confirm(`Write off ${qty} PCS?`)) return;
+      y(true); try { const ref=await wmsRpc(e,"pna_writeoff168",{p_module:"ecommerce",p_record:t.id,p_qty:qty,p_reason:reason,p_approval:approval,p_key:crypto.randomUUID()}); a("Write-off saved: "+ref); await h(); } catch(err){a(err.message,"err");} finally{y(false);}
+
     })(t))
   }, "Write Off"))))), 0 === f.length && React.createElement("tr", null, React.createElement("td", {
     colSpan: 8
@@ -35029,7 +35021,7 @@ function StockingPna66({
       setQty('');
       setNote('');
     }
-  }, "Found / Return to bin"))))))), !data.rows.length && /*#__PURE__*/React.createElement("p", null, "No unresolved PNA records."), /*#__PURE__*/React.createElement("button", {
+  }, "Found / Return to bin"), profile.role === 'admin' && React.createElement("button", {style:{...S.secondaryBtnSm,color:'#E5484D'},disabled:busy,onClick:async()=>{if(lock.current)return;const q=Number(prompt('Write-off quantity',String(r.remaining)));const reason=prompt('Write-off reason');const approval=prompt('Approval reference');if(!Number.isInteger(q)||q<=0||q>r.remaining||!reason?.trim()||!approval?.trim()||!confirm(`Write off ${q} PCS?`))return;lock.current=true;setBusy(true);try{const ref=await wmsRpc(token,'pna_writeoff168',{p_module:'stocking',p_record:r.id,p_qty:q,p_reason:reason,p_approval:approval,p_key:crypto.randomUUID()});setMessage('Write-off saved: '+ref);await load();onRecovered?.();}catch(e){setMessage(e.message);}finally{lock.current=false;setBusy(false);}}},'Write Off'))))))), !data.rows.length && /*#__PURE__*/React.createElement("p", null, "No unresolved PNA records."), /*#__PURE__*/React.createElement("button", {
     style: S.secondaryBtnSm,
     disabled: busy || data.offset === 0,
     onClick: () => load(Math.max(0, data.offset - 50))
