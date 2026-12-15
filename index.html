@@ -26881,9 +26881,9 @@ function StockingInventoryView({
       }
       return Object.values(e);
     }, [F]),
-    N = (e, t, a) => !b.trim() || (e || "").toLowerCase().includes(b.toLowerCase()) || (t || "").toLowerCase().includes(b.toLowerCase()) || (a || "").toLowerCase().includes(b.toLowerCase()),
+    N = (e, t, a) => !b.trim() || (e || "").toLowerCase().includes(b.trim().toLowerCase()) || (t || "").toLowerCase().includes(b.trim().toLowerCase()) || (a || "").toLowerCase().includes(b.trim().toLowerCase()),
     O = $.filter(e => N(e.product_barcode, D(e.product_barcode, e.product_name), q(e.product_barcode))),
-    I = F.filter(e => N(e.product_barcode, D(e.product_barcode, e.product_name), q(e.product_barcode))).filter(e => !v || e.bin_id === v).sort((e, t) => T(e.bin_id).localeCompare(T(t.bin_id))),
+    I = F.filter(e => N(e.product_barcode, D(e.product_barcode, e.product_name), T(e.bin_id))).filter(e => !v || e.bin_id === v).sort((e, t) => T(e.bin_id).localeCompare(T(t.bin_id))),
     M = new Set(F.map(e => e.product_barcode || e.product_name)).size,
     z = new Set(F.map(e => e.bin_id)).size,
     L = F.reduce((e, t) => e + t.on_hand, 0),
@@ -27119,9 +27119,9 @@ function StockingInventoryView({
       maxWidth: 340,
       marginBottom: 14
     },
-    placeholder: "🔍 Search barcode, product name, or department…",
+    placeholder: "bins" === i ? "🔍 Search barcode, product name, or bin location…" : "🔍 Search barcode, product name, or department…",
     value: b,
-    onChange: e => k(e.target.value)
+    onChange: e => { k(e.target.value); if ("bins" === i) w(""); }
   })), ["ledger", "bins"].includes(i) && React.createElement("div", {
     style: {
       marginBottom: 12
