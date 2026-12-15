@@ -7170,7 +7170,27 @@ function Pager({
     onClick: wmsAction55(() => t(o))
   }, "»")));
 }
-function InventoryView({
+function AdminPna169({token,profile,module,showToast}) {
+ const h=React.createElement,wh=profile.warehouse_id;
+ const [rows,R]=useState([]),[history,H]=useState([]),[search,Q]=useState(''),[sel,Ss]=useState({}),[qty,Y]=useState({}),[reason,N]=useState(''),[approval,A]=useState(''),[busy,B]=useState(false),[err,E]=useState('');
+ const lock=useRef(false),retry=useRef(null);
+ const run=async fn=>{if(lock.current)return;lock.current=true;B(true);E('');try{await fn()}catch(e){E(e.message||String(e))}finally{lock.current=false;B(false)}};
+ const load=async()=>{R(await wmsRead59(token,'admin_pna_list169',{p_wh:wh,p_module:module}));H(await wmsRead59(token,'admin_pna_history169',{p_wh:wh,p_module:module}));Ss({});Y({});};
+ useEffect(()=>{if(wh)run(load)},[wh,module]);
+ const visible=rows.filter(r=>[r.barcode,r.product,r.bin].some(v=>String(v||'').toLowerCase().includes(search.toLowerCase()))),chosen=rows.filter(r=>sel[r.id]);
+ const btn=(label,fn,disabled=false)=>h('button',{style:S.secondaryBtnSm,onClick:fn,disabled:busy||disabled},label);
+ const submit=()=>run(async()=>{if(!retry.current){if(!chosen.length||!reason.trim()||!approval.trim())throw Error('Select records and enter reason and approval');const lines=chosen.map(r=>{const q=Number(qty[r.id]??r.remaining);if(!Number.isSafeInteger(q)||q<1||q>r.remaining||q>Number(r.balance||0))throw Error('Invalid quantity / balance: '+r.barcode);return {id:r.id,qty:q,key:crypto.randomUUID()}});if(!confirm('Permanently write off '+lines.reduce((a,b)=>a+b.qty,0)+' pcs?'))return;retry.current={p_wh:wh,p_module:module,p_lines:lines,p_reason:reason.trim(),p_approval:approval.trim()};}const refs=await wmsRpc(token,'admin_pna_batch169',retry.current);retry.current=null;showToast('Write-off saved: '+refs.join(', '));await load();});
+ const table=(headers,body)=>h('table',{style:{width:'100%'}},h('thead',null,h('tr',null,...headers.map(x=>h('th',{key:x,style:S.th},x)))),h('tbody',null,...body));
+ const td=x=>h('td',{style:S.td},x);
+ return h('section',null,h('h2',null,'PNA Write-Off · '+module),h('p',null,'Admin only · reconciled PNA records. Unmatched bin balances require reconciliation.'),err&&h('p',{style:{color:'#E5484D'}},err),h('input',{style:S.input,placeholder:'Barcode / product / bin',value:search,onChange:e=>Q(e.target.value)}),btn('Refresh',()=>run(load),!!retry.current),btn('Select all filtered',()=>Ss(Object.fromEntries(visible.map(r=>[r.id,true]))),!!retry.current),btn('Clear selection',()=>Ss({}),!!retry.current),table(['Select','Barcode','Product','Bin','Record pending','Bin balance','Write-off qty'],visible.map(r=>h('tr',{key:r.id},td(h('input',{type:'checkbox',checked:!!sel[r.id],disabled:busy||!!retry.current,onChange:e=>Ss(v=>({...v,[r.id]:e.target.checked}))})),td(r.barcode),td(r.product),td(r.bin),td(r.remaining),td(r.balance??'Missing'),td(h('input',{style:{...S.input,width:90},type:'number',min:1,max:r.remaining,value:qty[r.id]??r.remaining,disabled:busy||!!retry.current,onChange:e=>Y(v=>({...v,[r.id]:e.target.value}))}))))),h('input',{style:S.input,placeholder:'Reason',value:reason,disabled:busy||!!retry.current,onChange:e=>N(e.target.value)}),h('input',{style:S.input,placeholder:'Approval reference',value:approval,disabled:busy||!!retry.current,onChange:e=>A(e.target.value)}),btn(retry.current?'Retry same transaction':'Confirm Write-Off ('+chosen.length+' lines)',submit),h('h3',null,'Write-Off History'),btn('Export Excel',()=>{const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(history),'Write-Off');XLSX.writeFile(wb,'PNA_WriteOff_'+module+'.xlsx')}),table(['Reference','Barcode','Qty','Reason','Approval','Admin','Date'],history.map(r=>h('tr',{key:r.id},td(r.reference),td(r.barcode),td(r.qty),td(r.reason),td(r.approval),td(r.admin_name),td(r.created_at)))));
+}
+
+function InventoryView(props) {
+ const [tab,setTab]=useState(false),h=React.createElement;
+ if(props.profile.role!=='admin'||props.countOnly)return h(InventoryViewOriginal169,props);
+ return h(React.Fragment,null,h('div',{style:{display:'flex',gap:8,marginBottom:12}},h('button',{style:S.secondaryBtnSm,onClick:()=>setTab(false)},'Inventory'),h('button',{style:S.primaryBtnSm,onClick:()=>setTab(true)},'PNA Write-Off · Admin')),tab?h(AdminPna169,{...props,module:'ecommerce'}):h(InventoryViewOriginal169,props));
+}
+function InventoryViewOriginal169({
   token: e,
   profile: t,
   showToast: a
@@ -19532,7 +19552,7 @@ function PnaView({
     onClick: wmsAction55(() => {
       d(t), u("");
     })
-  }, "📍 Transfer to Saleable"), t.role === "admin" && React.createElement("button", {
+  }, "📍 Transfer to Saleable"), false && React.createElement("button", {
     style: {
       ...S.secondaryBtnSm,
       color: "#E5484D",
@@ -26801,7 +26821,12 @@ function StockingOpeningImport({
     })
   }, d ? "Importing…" : "Import Opening Stock")), null);
 }
-function StockingInventoryView({
+function StockingInventoryView(props) {
+ const [tab,setTab]=useState(false),h=React.createElement;
+ if(props.profile.role!=='admin'||props.countOnly)return h(StockingInventoryViewOriginal169,props);
+ return h(React.Fragment,null,h('div',{style:{display:'flex',gap:8,marginBottom:12}},h('button',{style:S.secondaryBtnSm,onClick:()=>setTab(false)},'Inventory'),h('button',{style:S.primaryBtnSm,onClick:()=>setTab(true)},'PNA Write-Off · Admin')),tab?h(AdminPna169,{...props,module:'stocking'}):h(StockingInventoryViewOriginal169,props));
+}
+function StockingInventoryViewOriginal169({
   token: e,
   profile: t,
   showToast: a,
@@ -35423,6 +35448,18 @@ function StockingIncomplete67({
     await load(0, applied);
     onChanged?.();
   });
+  const removeAll169=()=>run(async()=>{
+    if(profile.role!=='admin')throw Error('Admin only');
+    const ref=window.prompt('Enter exact STR / demand reference to close all remaining unpicked lines');if(!ref?.trim())return;
+    const remark=window.prompt('Mandatory cancellation remarks');if(!remark?.trim())return;
+    const rows=[],seen=new Set();let total=null;
+    for(let page=0;page<10000;page+=50){const r=await read(page,ref.trim());if(total===null)total=Number(r.total);if(total!==Number(r.total))throw Error('Pending list changed; retry');for(const x of r.rows||[]){if(seen.has(x.id))throw Error('Duplicate page');seen.add(x.id);if(String(x.reference).toLowerCase()===ref.trim().toLowerCase()||(x.str_numbers||[]).some(v=>String(v).toLowerCase()===ref.trim().toLowerCase()))rows.push(x);}if(seen.size>=total)break;if(!r.rows?.length)throw Error('Missing page');}
+    if(seen.size!==total||!rows.length)throw Error('No complete matching reference found');
+    if(rows.some(x=>(x.str_numbers||[]).length>1))throw Error('Shared demand has multiple linked STRs; review individually');
+    if(!confirm('Cancel all '+rows.reduce((a,x)=>a+Number(x.remaining),0)+' unpicked pcs for '+ref+'? Picked stock remains unchanged.'))return;
+    const result=await wmsRpc(token,'stk_incomplete_close116',{p_wh:wh,p_lines:rows.map(x=>({id:x.id,qty:Number(x.remaining),expected:Number(x.remaining)})),p_reason:'Demand cancelled',p_reference:remark.trim()},{once:true});
+    showToast(result.closed_qty+' pending pcs closed. Verify STR picking status.');await load(0,applied);onChanged?.();
+  });
   const resume = r => run(async () => {
     const value = window.prompt(`Return deferred quantity for ${r.barcode} to assignment (maximum ${r.deferred_pending}).`, String(r.deferred_pending));
     if (value === null) return;
@@ -35496,7 +35533,7 @@ function StockingIncomplete67({
       setOpen(true);
       run(() => load(0, ''));
     }
-  }), button('Export Incomplete Orders', exportAll)), h('p', {
+  }), button('Export Incomplete Orders', exportAll), profile.role==='admin' && button('Remove All Unpicked · Admin',removeAll169)), h('p', {
     style: {
       fontSize: 12,
       margin: '8px 0'
