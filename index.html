@@ -20980,6 +20980,7 @@ const STK_SOURCES = ["LOCAL", "IMPORT", "E-COM"],
     IMPORT: 15
   },
   STK_DC_STATUS_LABEL = {
+    cancelled:"Cancelled",
     pending_import: "Pending Import",
     ready_for_inspection: "Ready for Inspection",
     in_progress: "Inspection In Progress",
@@ -21343,7 +21344,7 @@ function StockingReceivingBase81({
           cursor47 = page47.next_id;
         } while (true);
         const t = [...poMap47.values()],
-          a = pages47.sort((x, y) => String(y.received_at).localeCompare(String(x.received_at)));
+          a = pages47.filter(x=>!['cancelled','canceled'].includes(x.status)).sort((x, y) => String(y.received_at).localeCompare(String(x.received_at)));
         setApplied47(lookup47);
         i(t || []), s(a || []), h((await sb(`/rest/v1/profiles?warehouse_id=eq.${n}&role=in.(inspection_officer,supervisor,warehouse_lead,admin)&select=id,full_name`, {
           token: e
@@ -21376,8 +21377,48 @@ function StockingReceivingBase81({
     n && ve();
   }, [n]);
   const sourceOf89 = dc => stkManagementSource88(l.find(po => po.id === dc.po_id)?.source);
-  const visible89 = dc => !source89 || sourceOf89(dc) === source89;
-  const processing89 = c.filter(dc => !['grn_posted', 'rtv_closed', 'cancelled', 'canceled'].includes(dc.status));
+  const h171=React.createElement, admin171=t.role==='admin', exec171=t.role==='inbound_executive';
+  const [requests171,setRequests171]=useState([]),[history171,setHistory171]=useState(false),[busy171,setBusy171]=useState(false),[error171,setError171]=useState(''),guard171=useRef(false);
+  const rpc171=(action,extra={})=>wmsRpc(e,'stk_dc_cancel171',{p_wh:n,p_action:action,...extra});
+  const refresh171=async()=>{const res=await rpc171(admin171||exec171?'list':'paused');setRequests171(res.rows)};
+  const run171=async fn=>{
+    if(guard171.current)return;
+    guard171.current=true;setBusy171(true);setError171('');
+    try{await fn()}catch(ex){setError171(ex.message||String(ex))}finally{guard171.current=false;setBusy171(false)}
+  };
+  useEffect(()=>{if(n)run171(refresh171)},[n,t.id]);
+  const pending171=requests171.filter(x=>x.state==='pending');
+  const act171=(action,x)=>run171(async()=>{
+    const request=action==='request',po=request?l.find(v=>v.id===x.po_id)?.po_number:x.po,num=request?x.dc_number:x.number;
+    const desc='PO '+po+' / DC '+num+' / ID '+(request?x.id:x.dc);
+    const msg=window.prompt(desc+'\n'+(request?'Why is this arrival wrong? Processing pauses until review.':'Enter '+action+' remarks'));
+    if(msg===null)return;
+    if(msg.trim().length<3||msg.trim().length>500)throw Error('Enter 3 to 500 characters.');
+    if(!window.confirm(desc+'\n'+msg.trim()+'\n'+({request:'Send to Admin and pause processing?',approve:'Cancel this unposted DC and archive its inspection?',reject:'Reject request and resume processing?',withdraw:'Withdraw request and resume processing?'})[action]))return;
+    const result=await rpc171(action,{p_note:msg.trim(),...(request?{p_dc:x.id}:{p_request:x.id})});
+    a('DC '+num+' · Cancellation '+result.state);
+    await refresh171();await ve(applied47,cursor146);
+  });
+  const btn171=(label,fn,danger=false)=>h171('button',{type:'button',style:{...S.secondaryBtnSm,margin:4,...(danger?{color:'#a63624',borderColor:'#d18d80'}:{})},disabled:d||busy171,onClick:fn},label);
+  const request171=x=>exec171&&!x.repair_parent_dc&&!x.grn_posted_at&&!x.grn_number&&!x.ecommerce_grn_id&&['pending_import','ready_for_inspection','in_progress','completed'].includes(x.status)&&btn171('Request DC cancellation',()=>act171('request',x),true);
+  const date171=v=>v?new Date(v).toLocaleString('en-GB',{timeZone:'Asia/Karachi'}):'—';
+  const queue171=(admin171||exec171)&&h171('section',{style:{...S.panel,borderLeft:'4px solid #ad7021'}},
+    h171('strong',null,'DC cancellation requests · '+pending171.length+' pending'),
+    btn171('Refresh requests',()=>run171(async()=>{await refresh171();await ve(applied47,cursor146)})),
+    btn171(history171?'Hide history':'Show history',()=>setHistory171(!history171)),
+    error171&&h171('p',{role:'alert',style:{color:'#ac3520'}},error171),
+    h171('p',{style:{fontSize:12}},'Pending DCs are paused. Posted GRNs stay on the PO. Times shown in PKT.'),
+    ...requests171.filter(x=>history171||x.state==='pending').map(x=>h171('article',{key:x.id,style:{padding:'14px 0',borderTop:'1px solid #ddd',overflowWrap:'anywhere'}},
+      h171('strong',null,'PO '+x.po+' · DC '+x.number+' · '+x.state.toUpperCase()),
+      h171('p',null,x.supplier,' · Arrival ',x.arrival,' pcs · ',date171(x.received)),
+      h171('p',null,STK_DC_STATUS_LABEL[x.stage]||x.stage,' · ',x.inspector||'Unassigned',' · ',x.lines,' lines · Saved physical count ',x.physical,' pcs'),
+      h171('small',null,'DC ID '+x.dc),
+      h171('p',null,x.by_name,' · ',date171(x.requested_at),' — ',x.reason),
+      x.state!=='pending'?h171('p',null,x.review_name,' · ',date171(x.reviewed_at),' — ',x.note):
+      admin171?h171(React.Fragment,null,btn171('Approve cancellation',()=>act171('approve',x),true),btn171('Reject',()=>act171('reject',x))):x.requester===t.id&&btn171('Withdraw',()=>act171('withdraw',x)))));
+  const paused171=new Set(requests171.filter(x=>x.state==='pending'||x.state==='approved').map(x=>x.dc));
+  const visible89 = dc => !paused171.has(dc.id) && (!source89 || sourceOf89(dc) === source89);
+  const processing89 = c.filter(dc => !paused171.has(dc.id) && !['grn_posted', 'rtv_closed', 'cancelled', 'canceled'].includes(dc.status));
   const counts89 = Object.fromEntries(['LOCAL', 'IMPORT', 'E-COM'].map(key => [key, new Set(processing89.filter(dc => sourceOf89(dc) === key).map(dc => dc.po_id).filter(Boolean)).size]));
   const we = async t => {
       const n = g[t.id] || t.assigned_inspector;
@@ -21654,7 +21695,7 @@ function StockingReceivingBase81({
     onClick: () => ve(applied47, next146)
   }, 'Next DC page')), React.createElement(SectionTitle, {
     title: 'Stocking Warehouse — Receiving'
-  }), React.createElement('div', {
+  }), queue171, React.createElement('div', {
     style: {
       display: 'flex',
       gap: 8,
@@ -21965,7 +22006,7 @@ function StockingReceivingBase81({
       style: S.td
     }, STK_DC_STATUS_LABEL[t.status]), React.createElement("td", {
       style: S.td
-    }, b && 21 === t.receipt_flow && (t.repair_parent_dc ? React.createElement("button", {
+    }, request171(t), b && 21 === t.receipt_flow && (t.repair_parent_dc ? React.createElement("button", {
       style: S.secondaryBtnSm,
       disabled: d,
       onClick: wmsAction55(() => (async t => {
@@ -22248,7 +22289,7 @@ function StockingReceivingBase81({
         alignItems: "center",
         flexWrap: "wrap"
       }
-    }, b && t?.saved_demand47 && React.createElement(React.Fragment, null, Ce(e.id, e.assigned_inspector), React.createElement("button", {
+    }, request171(e), b && t?.saved_demand47 && React.createElement(React.Fragment, null, Ce(e.id, e.assigned_inspector), React.createElement("button", {
       style: S.primaryBtnSm,
       disabled: d,
       onClick: wmsAction55(() => we(e))
@@ -22352,7 +22393,7 @@ function StockingReceivingBase81({
         }
         m(!1);
       })(t))
-    }, "Inspect"), " ", $e(n) && React.createElement("button", {
+    }, "Inspect"), request171(t), " ", $e(n) && React.createElement("button", {
       style: S.secondaryBtnSm,
       disabled: d,
       onClick: wmsAction55(() => Fe(n))
